@@ -110,26 +110,38 @@ int verify(const char *message_path, const char *sign_path, EVP_PKEY *pubkey) {
   unsigned char message[MAX_FILE_SIZE];
   unsigned char signature[MAX_FILE_SIZE];
 
-  read_all_bytes(message_path, message, MAX_FILE_SIZE);
-  read_all_bytes(sign_path, signature, MAX_FILE_SIZE);
+  int msg_size = read_all_bytes(message_path, message, MAX_FILE_SIZE);
+  int sign_size = read_all_bytes(sign_path, signature, MAX_FILE_SIZE);
 
   EVP_MD_CTX *mdctx = EVP_MD_CTX_new();
+
+  if (mdctx == NULL) {
+    handle_error("EVP_MD_CTX_new");
+  }
   if (EVP_DigestVerifyInit(mdctx, NULL, NULL, NULL, pubkey) != 1) {
-    handle_error("EVP_DigestVerifyInit");
+    EVP_MD_CTX_free(mdctx);
+    return -1;
   }
 
-  if (1 != EVP_DigestVerifyUpdate(mdctx, message, strlen(message))) {
-    handle_error("EVP_DigestVerifyInit");
-    return 0;
+  if (1 != EVP_DigestVerifyUpdate(mdctx, message, msg_size)) {
+    EVP_MD_CTX_free(mdctx);
+    return -1;
   }
 
-  if (1 == EVP_DigestVerifyFinal(mdctx, signature, strlen(signature))) {
-    return 1;
-  }
-
-  EVP_MD_CTX_free(mdctx);
   // TODO: Check if the message is authentic using the signature.
   // Look at: https://wiki.openssl.org/index.php/EVP_Signing_and_Verifying
+
+  int result = EVP_DigestVerifyFinal(mdctx, signature, sign_size);
+
+  EVP_MD_CTX_free(mdctx);
+
+  if (result == 1) {
+    return 1;
+  } else if (result == 0) {
+    return 0;
+  } else {
+    return -1;
+  }
 
   return -1;
 }
